@@ -61,7 +61,7 @@ class Session:
         self.on_preview = on_preview
         self.cam_proc: subprocess.Popen | None = None
         self.first_frame: float | None = None
-        self.mic, self.player = media.duplex(cfg.get("mic_target", ""))
+        self.mic, self.player = media.duplex(cfg.get("mic_target", ""), cfg.get("raw_mic", True))
         self.wall_minus_mono = time.time() - time.monotonic()
         self.count_in = 0.0
         self.zero = 0.0
@@ -215,13 +215,13 @@ class Session:
 GAPS = (0.45, 0.62, 0.38, 0.71, 0.50, 0.41, 0.66, 0.55)   # uneven, so a lag of one click can't match
 
 
-def calibrate(mic_target: str = "") -> tuple[float, float]:
+def calibrate(mic_target: str = "", raw: bool = True) -> tuple[float, float]:
     """Play clicks through the speakers, hear them in the mic -> (latency ms, confidence).
 
     Uses the same start-time bookkeeping as a real take, so the result is the
     L to put in the latency setting.  Needs speakers (not headphones) and quiet.
     """
-    mic, player = media.duplex(mic_target)
+    mic, player = media.duplex(mic_target, raw)
     mic.start()
     t_end = time.monotonic() + 5
     while mic.start_time is None and time.monotonic() < t_end:

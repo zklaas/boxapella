@@ -50,6 +50,14 @@ setting is stored separately on each computer.
 name as listed by `boxapella devices` (for example `Realtek`) into Settings →
 Timing & devices → Microphone.
 
+**Held notes fading out:** Windows' noise suppression ("Voice clarity", "Audio
+enhancements", or the Realtek/Intel driver's own) can treat a long steady note
+as background hum and turn it down. Boxapella records the microphone raw, before
+those effects, when the microphone allows it ("Skip Windows' microphone effects"
+in Settings, on by default). If a microphone has no raw mode, it is recorded as
+before; then switch the effects off in Windows: Settings → System → Sound → the
+microphone → Audio enhancements: Off (and Voice clarity off, if listed).
+
 Projects live in the `projects\` folder inside the app folder, as on Linux.
 
 If something doesn't work, please write to zklaastest-testing@yahoo.com.

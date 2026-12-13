@@ -1,5 +1,8 @@
 # Boxapella
 
+<!-- classifier:ai-notice -->
+> **Vibe-coded:** made by Zachary Klaas with Claude (an artificial intelligence system made by Anthropic) writing the code. See the AI disclosure in [LICENSE](LICENSE).
+
 One-person multitrack video. Record yourself into one inset of a screen layout,
 then record again into the next inset while the earlier takes play in your
 headphones, and so on. All the insets play together as one master video, with

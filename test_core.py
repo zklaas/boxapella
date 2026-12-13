@@ -353,6 +353,50 @@ class WindowsPaths(unittest.TestCase):
         self.assertIn("-use_wallclock_as_timestamps", args)
         self.assertEqual(args[args.index("-i") + 1], "video=HP True Vision FHD Camera")
 
+    def test_raw_microphone_with_fallback(self):
+        import types
+
+        def fake_sd(raw_ok: bool):
+            sd = types.SimpleNamespace(opened=[])
+            sd._lib = types.SimpleNamespace(eStreamOptionRaw=1)
+
+            class WasapiSettings:
+                def __init__(self):
+                    self._streaminfo = types.SimpleNamespace(streamOption=0)
+            sd.WasapiSettings = WasapiSettings
+            sd.query_hostapis = lambda i=None: (
+                [{"name": "MME"}, {"name": "Windows WASAPI"}] if i is None
+                else {"default_input_device": 7, "default_output_device": 8})
+
+            class Stream:
+                def __init__(self, samplerate, channels, dtype, device=None, latency=None,
+                             callback=None, extra_settings=None):
+                    raw = extra_settings is not None and extra_settings[0]._streaminfo.streamOption == 1
+                    if raw and not raw_ok:
+                        raise RuntimeError("AUDCLNT_E_UNSUPPORTED_FORMAT")
+                    sd.opened.append((device, raw))
+
+                def start(self):
+                    pass
+            sd.Stream = Stream
+            return sd
+
+        import sys
+        old = sys.modules.get("sounddevice")
+        try:
+            for raw_ok, want_raw, expect in ((True, True, True), (False, True, False), (True, False, False)):
+                sd = fake_sd(raw_ok)
+                sys.modules["sounddevice"] = sd
+                io = media.SoundDeviceIO("", raw=want_raw)
+                io.start()
+                self.assertEqual(sd.opened, [((7, 8), expect)])
+                self.assertEqual(io.raw_used, expect)
+        finally:
+            if old is None:
+                sys.modules.pop("sounddevice", None)
+            else:
+                sys.modules["sounddevice"] = old
+
     def test_duplex_clock_calibrates_exactly(self):
         import sys
         import threading

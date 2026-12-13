@@ -445,8 +445,10 @@ class SoundDeviceIO:
     position in the recording is known to the sample.
     """
 
-    def __init__(self, target: str = ""):
+    def __init__(self, target: str = "", raw: bool = True):
         self.target = target
+        self.raw = raw                      # ask WASAPI for the mic without Windows' effects
+        self.raw_used = False
         self.proc = None                    # MicReader compatibility
         self.error = ""
         self.stream = None
@@ -467,14 +469,23 @@ class SoundDeviceIO:
         except ImportError as e:
             raise MediaError("The sounddevice package is needed (run install.ps1 on Windows, install-macos.sh on macOS).") from e
         last = None
-        for device in _duplex_devices(sd, self.target):
-            for ch_out in (2, 1):
-                try:
-                    self.stream = sd.Stream(samplerate=RATE, channels=(1, ch_out), dtype="float32",
-                                            device=device, latency="high", callback=self._cb)
+        for device, wasapi in _duplex_devices(sd, self.target):
+            # Raw first (WASAPI only): no noise suppression, "Voice clarity" or other
+            # driver effects, which fade out a held note as if it were hum.  A mic
+            # without a raw mode refuses it, and the ordinary stream is used instead.
+            extras = ([_wasapi_raw(sd)] if wasapi and self.raw else []) + [None]
+            for extra in extras:
+                for ch_out in (2, 1):
+                    try:
+                        kw = {"extra_settings": (extra, None)} if extra is not None else {}
+                        self.stream = sd.Stream(samplerate=RATE, channels=(1, ch_out), dtype="float32",
+                                                device=device, latency="high", callback=self._cb, **kw)
+                        self.raw_used = extra is not None
+                        break
+                    except Exception as e:  # noqa: BLE001 - try mono output, not raw, then the next devices
+                        last = e
+                if self.stream is not None:
                     break
-                except Exception as e:      # noqa: BLE001 - try mono output, then the next devices
-                    last = e
             if self.stream is not None:
                 break
         if self.stream is None:
@@ -527,8 +538,20 @@ class SoundDeviceIO:
         return np.concatenate(self.chunks) if self.chunks else np.zeros(0, np.float32)
 
 
+def _wasapi_raw(sd):
+    """WASAPI settings asking for the microphone's raw stream (AUDCLNT_STREAMOPTIONS_RAW):
+    the signal before Windows' and the driver's effects (noise suppression, Voice
+    clarity, Audio enhancements).  None if this sounddevice can't say so."""
+    try:
+        s = sd.WasapiSettings()
+        s._streaminfo.streamOption = getattr(sd._lib, "eStreamOptionRaw", 1)
+        return s
+    except Exception:                       # noqa: BLE001 - older sounddevice / PortAudio
+        return None
+
+
 def _duplex_devices(sd, target: str) -> list:
-    """(input, output) pairs to try for the duplex stream, best first.
+    """((input, output), is_wasapi) pairs to try for the duplex stream, best first.
 
     WASAPI first: some laptop microphones (Intel Smart Sound arrays) give only
     silence through MME, PortAudio's default API on Windows.  Then the defaults,
@@ -539,10 +562,10 @@ def _duplex_devices(sd, target: str) -> list:
         h = sd.query_hostapis(api)
         mic = _input_device(sd, target, api) if target else h["default_input_device"]
         if mic is not None and mic >= 0 and h["default_output_device"] >= 0:
-            pairs.append((mic, h["default_output_device"]))
+            pairs.append(((mic, h["default_output_device"]), True))
     except (StopIteration, AttributeError, KeyError, TypeError):
         pass                                # no WASAPI (or a test stand-in)
-    pairs.append((_input_device(sd, target), None))
+    pairs.append(((_input_device(sd, target), None), False))
     return pairs
 
 
@@ -638,12 +661,12 @@ def make_player():
     return SoundDevicePlayer() if PORTAUDIO else Player()
 
 
-def duplex(target: str = ""):
+def duplex(target: str = "", raw: bool = True):
     """(microphone, headphones) for recording against a backing.  On Windows and
     macOS both are one PortAudio stream with a shared clock; on Linux pw-record +
-    pw-play."""
+    pw-play.  raw: on Windows, skip the microphone's sound effects if it can."""
     if PORTAUDIO:
-        io = SoundDeviceIO(target)
+        io = SoundDeviceIO(target, raw)
         return io, _DuplexPlayer(io)
     return MicReader(target), Player()
 

@@ -18,6 +18,7 @@ DEFAULTS = {
     "video_offset_ms": 0.0,    # extra lip-sync nudge for new takes' video
     "camera": "",              # /dev/videoN or "test"; "" = first found
     "mic_target": "",          # PipeWire source; "" = default
+    "raw_mic": True,           # Windows: microphone without Windows' sound effects
     "count_in": 4,
     "bpm": 90.0,
     "metronome": False,

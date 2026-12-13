@@ -232,6 +232,14 @@ class SettingsDialog(QDialog):
                             "blank = default." if media.PORTAUDIO else
                             "PipeWire source name or serial (pw-record --target); blank = default.")
         lay.addRow("Microphone", self.mic)
+        self.raw = QCheckBox("Skip Windows' microphone effects (raw sound)")
+        self.raw.setChecked(cfg.get("raw_mic", True))
+        self.raw.setToolTip("Records the microphone before Windows' noise suppression, Voice "
+                            "clarity and Audio enhancements, which can fade out a held note as "
+                            "if it were background hum. A microphone with no raw mode is "
+                            "recorded as before.")
+        if media.WINDOWS:
+            lay.addRow("", self.raw)
         self.level = QDoubleSpinBox(minimum=0, maximum=2, singleStep=0.1, decimals=2)
         self.level.setValue(cfg.get("backing_level", 1.0))
         lay.addRow("Headphone backing level", self.level)
@@ -256,7 +264,7 @@ class SettingsDialog(QDialog):
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            ms, conf = capture.calibrate(self.mic.text().strip())
+            ms, conf = capture.calibrate(self.mic.text().strip(), self.raw.isChecked())
         except media.MediaError as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Calibrate", str(e))
@@ -273,7 +281,7 @@ class SettingsDialog(QDialog):
     def values(self) -> dict:
         return {"latency_ms": self.lat.value(), "video_offset_ms": self.vid.value(),
                 "mic_target": self.mic.text().strip(), "backing_level": self.level.value(),
-                "keep_key": self.key.isChecked()}
+                "keep_key": self.key.isChecked(), "raw_mic": self.raw.isChecked()}
 
 
 class MusicDialog(QDialog):
